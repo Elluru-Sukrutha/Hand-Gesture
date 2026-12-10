@@ -1,0 +1,1826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gesture-Controlled Atomic Nanoparticles</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #03060f;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e2e8f0;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Solid high-contrast dark panels without heavy blur/glass artifacts */
+    .panel-solid {
+      background-color: #090e1c;
+      border: 1px solid #1e293b;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    }
+    .btn-control {
+      background-color: #111827;
+      border: 1px solid #283548;
+      color: #e2e8f0;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+    }
+    .btn-control:hover {
+      background-color: #1e293b;
+      border-color: #475569;
+    }
+    .btn-control:active, .btn-control.active {
+      background-color: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+      transform: translateY(1px);
+    }
+    .gesture-row.active-gesture {
+      background-color: #0f2942;
+      border-color: #38bdf8;
+    }
+    /* Mirror webcam feed and overlay */
+    .mirror-x {
+      transform: scaleX(-1);
+    }
+    /* Custom thin scrollbar for compact instruction list on small viewports */
+    ::-webkit-scrollbar {
+      width: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090e1c;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Top-Left Information & Gesture Guide Panel -->
+  <aside id="top-left-panel" class="panel-solid fixed top-3 left-3 sm:top-4 sm:left-4 z-20 rounded-xl p-3.5 sm:p-4 w-[calc(100vw-1.5rem)] max-w-[335px] max-h-[54vh] sm:max-h-[62vh] flex flex-col">
+    <div class="flex items-start justify-between gap-2 border-b border-slate-800 pb-2.5">
+      <div>
+        <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">Atomic Nanoparticles</h1>
+        <p class="text-[11px] text-slate-400 mt-0.5">Real-Time 3D Particle &amp; Hand Gesture Lab</p>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span id="fps-badge" class="mono text-[11px] font-medium px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-emerald-400" title="Frames Per Second & Active Particle Count">
+          60 FPS
+        </span>
+        <button id="toggle-guide-btn" class="sm:hidden px-2 py-0.5 text-[11px] rounded bg-slate-800 border border-slate-700 text-slate-300" aria-label="Toggle Guide">
+          Hide
+        </button>
+      </div>
+    </div>
+
+    <div id="guide-body" class="mt-2.5 overflow-y-auto pr-0.5 space-y-1.5 text-xs">
+      <div class="text-[10px] uppercase tracking-wider font-semibold text-slate-400 mb-1">Hand Gestures &amp; Actions</div>
+
+      <div id="g-row-peace" class="gesture-row flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-slate-800/90 bg-slate-900/60">
+        <span class="font-medium text-slate-200">✌️ Peace Sign</span>
+        <span class="text-slate-400 text-[11px]">Next Shape <kbd class="mono text-[10px] px-1 py-0.2 bg-slate-800 rounded text-slate-300">N / →</kbd></span>
+      </div>
+
+      <div id="g-row-open" class="gesture-row flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-slate-800/90 bg-slate-900/60">
+        <span class="font-medium text-slate-200">🖐️ Open Palm</span>
+        <span class="text-slate-400 text-[11px]">Expand 1.5x <kbd class="mono text-[10px] px-1 py-0.2 bg-slate-800 rounded text-slate-300">E</kbd></span>
+      </div>
+
+      <div id="g-row-fist" class="gesture-row flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-slate-800/90 bg-slate-900/60">
+        <span class="font-medium text-slate-200">✊ Closed Fist</span>
+        <span class="text-slate-400 text-[11px]">Contract 0.65x <kbd class="mono text-[10px] px-1 py-0.2 bg-slate-800 rounded text-slate-300">C</kbd></span>
+      </div>
+
+      <div id="g-row-pinch" class="gesture-row flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-slate-800/90 bg-slate-900/60">
+        <span class="font-medium text-slate-200">🤏 Pinch</span>
+        <span class="text-slate-400 text-[11px]">Rapid Spin <kbd class="mono text-[10px] px-1 py-0.2 bg-slate-800 rounded text-slate-300">S</kbd></span>
+      </div>
+
+      <div id="g-row-rock" class="gesture-row flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-slate-800/90 bg-slate-900/60">
+        <span class="font-medium text-slate-200">🤘 Rock Sign</span>
+        <span class="text-slate-400 text-[11px]">Explode/Reform <kbd class="mono text-[10px] px-1 py-0.2 bg-slate-800 rounded text-slate-300">X</kbd></span>
+      </div>
+
+      <div id="g-row-thumbs" class="gesture-row flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-slate-800/90 bg-slate-900/60">
+        <span class="font-medium text-slate-200">👍 Thumbs Up</span>
+        <span class="text-slate-400 text-[11px]">Cycle Palette <kbd class="mono text-[10px] px-1 py-0.2 bg-slate-800 rounded text-slate-300">K</kbd></span>
+      </div>
+
+      <!-- Fallback & Manual Interactive Controls -->
+      <div class="pt-2 mt-2 border-t border-slate-800">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-400">Fallback Controls</span>
+          <span id="particle-count-label" class="mono text-[10px] text-slate-500">16,000 pts</span>
+        </div>
+        <div class="grid grid-cols-4 gap-1.5">
+          <button id="btn-next" class="btn-control rounded-lg py-1.5 px-1 text-[11px] font-medium text-center" title="Next Shape (N or Right Arrow)">Next</button>
+          <button id="btn-expand" class="btn-control rounded-lg py-1.5 px-1 text-[11px] font-medium text-center" title="Hold to Expand (E)">Expand</button>
+          <button id="btn-contract" class="btn-control rounded-lg py-1.5 px-1 text-[11px] font-medium text-center" title="Hold to Contract (C)">Shrink</button>
+          <button id="btn-spin" class="btn-control rounded-lg py-1.5 px-1 text-[11px] font-medium text-center" title="Hold to Rapid Spin (S)">Spin</button>
+          <button id="btn-explode" class="btn-control rounded-lg py-1.5 px-1 text-[11px] font-medium text-center" title="Explode & Reform (X)">Explode</button>
+          <button id="btn-color" class="btn-control rounded-lg py-1.5 px-1 text-[11px] font-medium text-center" title="Cycle Palette (K)">Color</button>
+          <button id="btn-reset" class="btn-control rounded-lg py-1.5 px-1 text-[11px] font-medium text-center" title="Reset View & Scale (R)">Reset</button>
+          <button id="btn-camera-retry" class="btn-control rounded-lg py-1.5 px-1 text-[11px] font-medium text-center text-sky-300" title="Enable / Retry Webcam">Cam</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom-Left Telemetry & Status Panel -->
+  <section id="bottom-left-panel" class="panel-solid fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 rounded-xl p-3 sm:p-3.5 w-[calc(100vw-13.5rem)] sm:w-[320px] max-w-[340px]">
+    <div class="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400">Current Shape</div>
+        <div id="status-shape" class="font-semibold text-white truncate mt-0.5">1. Sphere</div>
+      </div>
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400">Colour Palette</div>
+        <div id="status-palette" class="font-semibold text-sky-400 truncate mt-0.5">Cyan Plasma</div>
+      </div>
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400">Detected Gesture</div>
+        <div id="status-gesture" class="font-semibold text-slate-200 truncate mt-0.5">Neutral / Idle</div>
+      </div>
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400">Current Action</div>
+        <div id="status-action" class="font-semibold text-emerald-400 truncate mt-0.5">Idle Orbit</div>
+      </div>
+      <div class="col-span-2 pt-1.5 border-t border-slate-800/90 flex items-center justify-between gap-2">
+        <div class="truncate">
+          <span class="text-[10px] uppercase tracking-wider text-slate-400 mr-1.5">AI / Cam:</span>
+          <span id="status-camera" class="text-[11px] font-medium text-amber-300">Initializing...</span>
+        </div>
+        <div class="shrink-0">
+          <span class="text-[10px] uppercase tracking-wider text-slate-400 mr-1">Conf:</span>
+          <span id="status-confidence" class="mono text-[11px] font-semibold text-slate-200">0%</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bottom-Right Mirrored Webcam Preview -->
+  <section id="bottom-right-panel" class="panel-solid fixed bottom-3 right-3 sm:bottom-4 sm:right-4 z-20 rounded-xl overflow-hidden w-[184px] h-[138px] sm:w-[240px] sm:h-[180px] flex flex-col">
+    <!-- Top Header Overlay inside Webcam Box -->
+    <div class="relative z-10 flex items-center justify-between px-2.5 py-1 bg-slate-950/90 border-b border-slate-800 text-[10px]">
+      <span class="font-semibold tracking-wide text-slate-300 flex items-center gap-1.5">
+        <span id="cam-dot" class="inline-block w-2 h-2 rounded-full bg-amber-400"></span>
+        HAND TRACKER
+      </span>
+      <button id="toggle-skeleton-btn" class="px-1.5 py-0.2 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700" title="Toggle Hand Landmark Skeleton">
+        Skeleton: ON
+      </button>
+    </div>
+
+    <!-- Video + Skeleton Overlay Container -->
+    <div class="relative flex-1 w-full h-full bg-slate-950 overflow-hidden">
+      <video id="webcam-video" class="absolute inset-0 w-full h-full object-cover mirror-x hidden" playsinline muted></video>
+      <canvas id="landmark-canvas" class="absolute inset-0 w-full h-full object-cover mirror-x pointer-events-none"></canvas>
+
+      <!-- Fallback / Status Overlay Message when Camera is Loading, Denied, or Unavailable -->
+      <div id="camera-overlay-msg" class="absolute inset-0 flex flex-col items-center justify-center p-3 text-center bg-slate-950/95">
+        <p id="camera-overlay-title" class="text-xs font-semibold text-slate-200">Starting Camera...</p>
+        <p id="camera-overlay-sub" class="text-[10px] text-slate-400 mt-1 leading-tight">Please allow webcam access for hand gesture control.</p>
+        <button id="overlay-enable-cam-btn" class="mt-2 px-2.5 py-1 rounded-md bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-medium hidden">
+          Enable Camera
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Application ES Module -->
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+    import { FilesetResolver, HandLandmarker } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+
+    /**
+     * ============================================================================
+     * 1. HARDWARE CAPABILITY & PARTICLE BUDGET CONFIGURATION
+     * ============================================================================
+     */
+    function determineParticleCount() {
+      const cores = navigator.hardwareConcurrency || 4;
+      const mem = navigator.deviceMemory || 4;
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if (isMobile || cores <= 2 || mem <= 2) return 12000;
+      if (cores <= 4 || mem <= 4) return 15000;
+      return 18000;
+    }
+
+    const PARTICLE_COUNT = determineParticleCount();
+    document.getElementById('particle-count-label').textContent = `${PARTICLE_COUNT.toLocaleString()} pts`;
+
+    /**
+     * ============================================================================
+     * 2. DETERMINISTIC PRNG & PARAMETRIC 3D SHAPE GENERATORS (15 DISTINCT SHAPES)
+     * ============================================================================
+     * Uses a seeded Mulberry32 generator and quasi-random Halton sequences so every
+     * shape has crisp edges, clean vertices, exact curves, and deterministic layout.
+     */
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function halton(index, base) {
+      let result = 0;
+      let f = 1 / base;
+      let i = index;
+      while (i > 0) {
+        result += f * (i % base);
+        i = Math.floor(i / base);
+        f /= base;
+      }
+      return result;
+    }
+
+    // Helper: sample points cleanly along an array of line segments (edges) + vertices
+    function sampleWireframeAndSurface(count, vertices, edges, faces, rng, edgeRatio = 0.65) {
+      const positions = new Float32Array(count * 3);
+      const edgeCount = Math.floor(count * edgeRatio);
+      const faceCount = count - edgeCount;
+
+      // 1. Sample crisp edges with slight concentrated density near vertices
+      for (let i = 0; i < edgeCount; i++) {
+        const eIdx = i % edges.length;
+        const [aIdx, bIdx] = edges[eIdx];
+        const va = vertices[aIdx];
+        const vb = vertices[bIdx];
+        // Slight bias toward endpoints so corners look extra sharp
+        let t = rng();
+        t = t < 0.5 ? 0.5 * Math.pow(2 * t, 0.85) : 1 - 0.5 * Math.pow(2 * (1 - t), 0.85);
+        const jitter = 0.008;
+        positions[i * 3] = va[0] + (vb[0] - va[0]) * t + (rng() - 0.5) * jitter;
+        positions[i * 3 + 1] = va[1] + (vb[1] - va[1]) * t + (rng() - 0.5) * jitter;
+        positions[i * 3 + 2] = va[2] + (vb[2] - va[2]) * t + (rng() - 0.5) * jitter;
+      }
+
+      // 2. Sample triangular faces uniformly for structural volume
+      for (let i = 0; i < faceCount; i++) {
+        const idx = edgeCount + i;
+        const f = faces[i % faces.length];
+        const v0 = vertices[f[0]];
+        const v1 = vertices[f[1]];
+        const v2 = vertices[f[2]];
+        let r1 = Math.sqrt(rng());
+        let r2 = rng();
+        const w0 = 1 - r1;
+        const w1 = r1 * (1 - r2);
+        const w2 = r1 * r2;
+        positions[idx * 3] = w0 * v0[0] + w1 * v1[0] + w2 * v2[0];
+        positions[idx * 3 + 1] = w0 * v0[1] + w1 * v1[1] + w2 * v2[1];
+        positions[idx * 3 + 2] = w0 * v0[2] + w1 * v1[2] + w2 * v2[2];
+      }
+
+      return positions;
+    }
+
+    const SHAPE_DEFINITIONS = [
+      {
+        name: '1. Sphere',
+        generate(count) {
+          // Fibonacci golden-angle sphere with latitude/longitude structural rings
+          const pos = new Float32Array(count * 3);
+          const R = 2.35;
+          const ringParticles = Math.floor(count * 0.18);
+          const shellParticles = count - ringParticles;
+          const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+          for (let i = 0; i < shellParticles; i++) {
+            const y = 1 - (i / (shellParticles - 1)) * 2;
+            const radiusAtY = Math.sqrt(Math.max(0, 1 - y * y));
+            const theta = goldenAngle * i;
+            pos[i * 3] = Math.cos(theta) * radiusAtY * R;
+            pos[i * 3 + 1] = y * R;
+            pos[i * 3 + 2] = Math.sin(theta) * radiusAtY * R;
+          }
+
+          // Add 3 orthogonal meridian great circles for crisp spherical definition
+          for (let i = 0; i < ringParticles; i++) {
+            const idx = shellParticles + i;
+            const axis = i % 3;
+            const a = (i / ringParticles) * Math.PI * 2 * 3;
+            const r = R * 1.005;
+            if (axis === 0) {
+              pos[idx * 3] = Math.cos(a) * r;
+              pos[idx * 3 + 1] = Math.sin(a) * r;
+              pos[idx * 3 + 2] = 0;
+            } else if (axis === 1) {
+              pos[idx * 3] = Math.cos(a) * r;
+              pos[idx * 3 + 1] = 0;
+              pos[idx * 3 + 2] = Math.sin(a) * r;
+            } else {
+              pos[idx * 3] = 0;
+              pos[idx * 3 + 1] = Math.cos(a) * r;
+              pos[idx * 3 + 2] = Math.sin(a) * r;
+            }
+          }
+          return pos;
+        }
+      },
+      {
+        name: '2. Cube',
+        generate(count) {
+          const rng = mulberry32(102);
+          const s = 1.75;
+          const v = [
+            [-s, -s, -s], [s, -s, -s], [s, s, -s], [-s, s, -s],
+            [-s, -s, s],  [s, -s, s],  [s, s, s],  [-s, s, s]
+          ];
+          const edges = [
+            [0,1],[1,2],[2,3],[3,0],
+            [4,5],[5,6],[6,7],[7,4],
+            [0,4],[1,5],[2,6],[3,7]
+          ];
+          const faces = [
+            [0,1,2],[0,2,3], [4,5,6],[4,6,7],
+            [0,1,5],[0,5,4], [2,3,7],[2,7,6],
+            [1,2,6],[1,6,5], [3,0,4],[3,4,7]
+          ];
+          return sampleWireframeAndSurface(count, v, edges, faces, rng, 0.52);
+        }
+      },
+      {
+        name: '3. Torus',
+        generate(count) {
+          const pos = new Float32Array(count * 3);
+          const R = 1.95;
+          const r = 0.78;
+          for (let i = 0; i < count; i++) {
+            const u = halton(i + 1, 2) * Math.PI * 2;
+            const v = halton(i + 1, 3) * Math.PI * 2;
+            const cx = (R + r * Math.cos(v)) * Math.cos(u);
+            const cy = r * Math.sin(v);
+            const cz = (R + r * Math.cos(v)) * Math.sin(u);
+            pos[i * 3] = cx;
+            pos[i * 3 + 1] = cy;
+            pos[i * 3 + 2] = cz;
+          }
+          return pos;
+        }
+      },
+      {
+        name: '4. Heart / Love',
+        generate(count) {
+          const pos = new Float32Array(count * 3);
+          const rng = mulberry32(404);
+          const outlineCount = Math.floor(count * 0.35);
+          const volumeCount = count - outlineCount;
+
+          // Classic parametric heart contour: x = 16 sin^3(t), y = 13 cos(t) - 5 cos(2t) - 2 cos(3t) - cos(4t)
+          const scale = 0.145;
+          for (let i = 0; i < outlineCount; i++) {
+            const t = (i / outlineCount) * Math.PI * 2;
+            const hx = 16 * Math.pow(Math.sin(t), 3);
+            const hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+            // Layered depth ribbons along Z for crisp 3D contour
+            const zLayer = ((i % 7) - 3) * 0.14;
+            const taper = Math.sqrt(Math.max(0.15, 1 - Math.pow(zLayer / 0.55, 2)));
+            pos[i * 3] = hx * scale * taper;
+            pos[i * 3 + 1] = (hy + 2.2) * scale * taper;
+            pos[i * 3 + 2] = zLayer;
+          }
+
+          // Smooth 3D cushioned heart interior
+          for (let i = 0; i < volumeCount; i++) {
+            const idx = outlineCount + i;
+            const t = rng() * Math.PI * 2;
+            const rad = Math.pow(rng(), 0.45);
+            const hx = 16 * Math.pow(Math.sin(t), 3) * rad;
+            const hy = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * rad;
+            const maxZ = Math.sqrt(Math.max(0, 1 - rad * rad)) * 0.85;
+            const hz = (rng() * 2 - 1) * maxZ;
+            pos[idx * 3] = hx * scale;
+            pos[idx * 3 + 1] = (hy + 2.2 * rad) * scale;
+            pos[idx * 3 + 2] = hz;
+          }
+          return pos;
+        }
+      },
+      {
+        name: '5. Pyramid',
+        generate(count) {
+          const rng = mulberry32(505);
+          const b = 2.0;
+          const h = 2.15;
+          const yBase = -1.35;
+          const v = [
+            [0, yBase + h * 1.45, 0], // Apex
+            [-b, yBase, -b],
+            [b, yBase, -b],
+            [b, yBase, b],
+            [-b, yBase, b]
+          ];
+          const edges = [
+            [0,1],[0,2],[0,3],[0,4],
+            [1,2],[2,3],[3,4],[4,1]
+          ];
+          const faces = [
+            [0,1,2],[0,2,3],[0,3,4],[0,4,1],
+            [1,2,3],[1,3,4]
+          ];
+          return sampleWireframeAndSurface(count, v, edges, faces, rng, 0.55);
+        }
+      },
+      {
+        name: '6. Octahedron',
+        generate(count) {
+          const rng = mulberry32(606);
+          const r = 2.55;
+          const v = [
+            [0, r, 0], [0, -r, 0],
+            [r, 0, 0], [-r, 0, 0],
+            [0, 0, r], [0, 0, -r]
+          ];
+          const edges = [
+            [0,2],[0,3],[0,4],[0,5],
+            [1,2],[1,3],[1,4],[1,5],
+            [2,4],[4,3],[3,5],[5,2]
+          ];
+          const faces = [
+            [0,2,4],[0,4,3],[0,3,5],[0,5,2],
+            [1,4,2],[1,3,4],[1,5,3],[1,2,5]
+          ];
+          return sampleWireframeAndSurface(count, v, edges, faces, rng, 0.58);
+        }
+      },
+      {
+        name: '7. Icosahedron',
+        generate(count) {
+          const rng = mulberry32(707);
+          const phi = (1 + Math.sqrt(5)) / 2;
+          const scale = 1.42;
+          const rawV = [
+            [-1,  phi, 0], [ 1,  phi, 0], [-1, -phi, 0], [ 1, -phi, 0],
+            [0, -1,  phi], [0,  1,  phi], [0, -1, -phi], [0,  1, -phi],
+            [ phi, 0, -1], [ phi, 0,  1], [-phi, 0, -1], [-phi, 0,  1]
+          ];
+          const v = rawV.map(([x, y, z]) => [x * scale, y * scale, z * scale]);
+          const faces = [
+            [0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],
+            [1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],
+            [3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],
+            [4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]
+          ];
+          const edgeSet = new Set();
+          const edges = [];
+          for (const f of faces) {
+            const pairs = [[f[0], f[1]], [f[1], f[2]], [f[2], f[0]]];
+            for (const [a, b] of pairs) {
+              const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+              if (!edgeSet.has(key)) {
+                edgeSet.add(key);
+                edges.push([a, b]);
+              }
+            }
+          }
+          return sampleWireframeAndSurface(count, v, edges, faces, rng, 0.62);
+        }
+      },
+      {
+        name: '8. DNA Double Helix',
+        generate(count) {
+          const pos = new Float32Array(count * 3);
+          const rng = mulberry32(808);
+          const strandCount = Math.floor(count * 0.66);
+          const rungCount = count - strandCount;
+          const height = 5.0;
+          const radius = 1.18;
+          const turns = 2.6;
+
+          // Two intertwined sugar-phosphate backbone helices
+          for (let i = 0; i < strandCount; i++) {
+            const isSecond = i % 2 === 1;
+            const t = Math.floor(i / 2) / (strandCount / 2);
+            const angle = t * Math.PI * 2 * turns + (isSecond ? Math.PI : 0);
+            const y = (t - 0.5) * height;
+            // Tube thickness around backbone curve
+            const tubeAngle = rng() * Math.PI * 2;
+            const tubeRad = Math.sqrt(rng()) * 0.13;
+            pos[i * 3] = Math.cos(angle) * radius + Math.cos(tubeAngle) * tubeRad;
+            pos[i * 3 + 1] = y + Math.sin(tubeAngle) * tubeRad * 0.6;
+            pos[i * 3 + 2] = Math.sin(angle) * radius + Math.sin(tubeAngle) * tubeRad;
+          }
+
+          // 22 discrete base-pair rungs connecting both strands
+          const numRungs = 22;
+          for (let i = 0; i < rungCount; i++) {
+            const idx = strandCount + i;
+            const rungIdx = i % numRungs;
+            const t = (rungIdx + 0.5) / numRungs;
+            const angle = t * Math.PI * 2 * turns;
+            const y = (t - 0.5) * height;
+            const s = (rng() * 2 - 1) * (radius * 0.96);
+            pos[idx * 3] = Math.cos(angle) * s + (rng() - 0.5) * 0.05;
+            pos[idx * 3 + 1] = y + (rng() - 0.5) * 0.05;
+            pos[idx * 3 + 2] = Math.sin(angle) * s + (rng() - 0.5) * 0.05;
+          }
+          return pos;
+        }
+      },
+      {
+        name: '9. Spiral Galaxy',
+        generate(count) {
+          const pos = new Float32Array(count * 3);
+          const rng = mulberry32(909);
+          const coreCount = Math.floor(count * 0.16);
+          const armParticles = count - coreCount;
+          const arms = 4;
+          const maxR = 3.1;
+
+          // Dense galactic bulge core
+          for (let i = 0; i < coreCount; i++) {
+            const u = rng();
+            const v = rng();
+            const theta = u * 2.0 * Math.PI;
+            const phi = Math.acos(2.0 * v - 1.0);
+            const r = Math.pow(rng(), 1.8) * 0.72;
+            pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+            pos[i * 3 + 1] = r * Math.cos(phi) * 0.52;
+            pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+          }
+
+          // Logarithmic spiral arms with controlled dispersion
+          for (let i = 0; i < armParticles; i++) {
+            const idx = coreCount + i;
+            const armIndex = i % arms;
+            const r = 0.25 + Math.pow(rng(), 0.78) * (maxR - 0.25);
+            const spinAngle = r * 1.95;
+            const baseAngle = (armIndex / arms) * Math.PI * 2;
+            const spread = (rng() - 0.5) * (0.28 / (0.35 + r * 0.45));
+            const angle = baseAngle + spinAngle + spread;
+            const thickness = (1 - r / (maxR * 1.1)) * 0.26;
+            const y = (rng() + rng() - 1) * thickness;
+
+            pos[idx * 3] = Math.cos(angle) * r;
+            pos[idx * 3 + 1] = y;
+            pos[idx * 3 + 2] = Math.sin(angle) * r;
+          }
+          return pos;
+        }
+      },
+      {
+        name: '10. Wave Surface',
+        generate(count) {
+          const pos = new Float32Array(count * 3);
+          const grid = Math.floor(Math.sqrt(count));
+          const span = 4.6;
+          let idx = 0;
+
+          for (let gx = 0; gx < grid && idx < count; gx++) {
+            const nx = gx / (grid - 1) - 0.5;
+            const x = nx * span;
+            for (let gz = 0; gz < grid && idx < count; gz++) {
+              const nz = gz / (grid - 1) - 0.5;
+              const z = nz * span;
+              const dist = Math.sqrt(x * x + z * z);
+              const y = Math.cos(dist * 2.55) * Math.exp(-dist * 0.24) * 1.15 + Math.sin(x * 1.4) * 0.22;
+              pos[idx * 3] = x;
+              pos[idx * 3 + 1] = y;
+              pos[idx * 3 + 2] = z;
+              idx++;
+            }
+          }
+          // Fill remaining particles cleanly along the outer square frame
+          while (idx < count) {
+            const t = ((idx - grid * grid) / Math.max(1, count - grid * grid)) * 4;
+            const side = Math.floor(t);
+            const f = t - side;
+            const h = span * 0.5;
+            let x = 0, z = 0;
+            if (side === 0) { x = -h + f * span; z = -h; }
+            else if (side === 1) { x = h; z = -h + f * span; }
+            else if (side === 2) { x = h - f * span; z = h; }
+            else { x = -h; z = h - f * span; }
+            const dist = Math.sqrt(x * x + z * z);
+            const y = Math.cos(dist * 2.55) * Math.exp(-dist * 0.24) * 1.15 + Math.sin(x * 1.4) * 0.22;
+            pos[idx * 3] = x;
+            pos[idx * 3 + 1] = y;
+            pos[idx * 3 + 2] = z;
+            idx++;
+          }
+          return pos;
+        }
+      },
+      {
+        name: '11. Five-Point Star',
+        generate(count) {
+          const rng = mulberry32(1111);
+          const outerR = 2.65;
+          const innerR = 1.06;
+          const depth = 0.62;
+          // 10 perimeter vertices (alternating outer tip & inner valley) + 2 apex vertices (front/back)
+          const v = [
+            [0, 0, depth],   // 0: Front center apex
+            [0, 0, -depth]   // 1: Back center apex
+          ];
+          for (let k = 0; k < 10; k++) {
+            const angle = Math.PI / 2 + (k * Math.PI) / 5;
+            const r = k % 2 === 0 ? outerR : innerR;
+            v.push([Math.cos(angle) * r, Math.sin(angle) * r, 0]);
+          }
+          const edges = [];
+          const faces = [];
+          for (let k = 0; k < 10; k++) {
+            const curr = 2 + k;
+            const next = 2 + ((k + 1) % 10);
+            edges.push([curr, next]);
+            edges.push([0, curr]);
+            edges.push([1, curr]);
+            faces.push([0, curr, next]);
+            faces.push([1, next, curr]);
+          }
+          return sampleWireframeAndSurface(count, v, edges, faces, rng, 0.58);
+        }
+      },
+      {
+        name: '12. Mobius Strip',
+        generate(count) {
+          const pos = new Float32Array(count * 3);
+          const R = 1.85;
+          const halfWidth = 0.78;
+          const borderCount = Math.floor(count * 0.28);
+          const surfaceCount = count - borderCount;
+
+          // 1. Crisp continuous single-edge boundary loop (u goes 0 -> 4*PI)
+          for (let i = 0; i < borderCount; i++) {
+            const u = (i / borderCount) * Math.PI * 4;
+            const v = halfWidth;
+            const rad = R + v * Math.cos(u * 0.5);
+            pos[i * 3] = rad * Math.cos(u);
+            pos[i * 3 + 1] = v * Math.sin(u * 0.5);
+            pos[i * 3 + 2] = rad * Math.sin(u);
+          }
+
+          // 2. Smooth twisted ribbon surface
+          for (let i = 0; i < surfaceCount; i++) {
+            const idx = borderCount + i;
+            const u = halton(i + 1, 2) * Math.PI * 2;
+            const v = (halton(i + 1, 3) * 2 - 1) * halfWidth;
+            const rad = R + v * Math.cos(u * 0.5);
+            pos[idx * 3] = rad * Math.cos(u);
+            pos[idx * 3 + 1] = v * Math.sin(u * 0.5);
+            pos[idx * 3 + 2] = rad * Math.sin(u);
+          }
+          return pos;
+        }
+      },
+      {
+        name: '13. Hypercube / Tesseract',
+        generate(count) {
+          const rng = mulberry32(1313);
+          // 4D Tesseract vertices (-1/+1)^4 projected cleanly via 4D perspective into 3D
+          const v4 = [];
+          for (let i = 0; i < 16; i++) {
+            v4.push([
+              (i & 1) ? 1 : -1,
+              (i & 2) ? 1 : -1,
+              (i & 4) ? 1 : -1,
+              (i & 8) ? 1 : -1
+            ]);
+          }
+          // Subtle 4D rotation in XW and ZW planes so inner and outer cubes separate clearly
+          const a = 0.42;
+          const cosA = Math.cos(a);
+          const sinA = Math.sin(a);
+          const wDist = 2.75;
+          const scale = 2.25;
+
+          const v3 = v4.map(([x, y, z, w]) => {
+            const rx = x * cosA - w * sinA;
+            const rw = x * sinA + w * cosA;
+            const factor = 1 / (wDist - rw);
+            return [rx * factor * scale, y * factor * scale, z * factor * scale];
+          });
+
+          // 32 edges of a 4D hypercube (pairs differing by exactly 1 bit)
+          const edges = [];
+          for (let i = 0; i < 16; i++) {
+            for (let bit = 0; bit < 4; bit++) {
+              const j = i ^ (1 << bit);
+              if (i < j) edges.push([i, j]);
+            }
+          }
+
+          const pos = new Float32Array(count * 3);
+          const vertexHalo = Math.floor(count * 0.14);
+          const edgeParticles = count - vertexHalo;
+
+          // Bright 4D vertex nodes
+          for (let i = 0; i < vertexHalo; i++) {
+            const vi = i % 16;
+            const u = rng() * Math.PI * 2;
+            const p = Math.acos(2 * rng() - 1);
+            const r = Math.pow(rng(), 0.5) * 0.085;
+            pos[i * 3] = v3[vi][0] + r * Math.sin(p) * Math.cos(u);
+            pos[i * 3 + 1] = v3[vi][1] + r * Math.cos(p);
+            pos[i * 3 + 2] = v3[vi][2] + r * Math.sin(p) * Math.sin(u);
+          }
+
+          // Crisp 32 Tesseract struts
+          for (let i = 0; i < edgeParticles; i++) {
+            const idx = vertexHalo + i;
+            const [aIdx, bIdx] = edges[i % edges.length];
+            const va = v3[aIdx];
+            const vb = v3[bIdx];
+            const t = rng();
+            const rad = rng() * 0.022;
+            const ang = rng() * Math.PI * 2;
+            pos[idx * 3] = va[0] + (vb[0] - va[0]) * t + Math.cos(ang) * rad;
+            pos[idx * 3 + 1] = va[1] + (vb[1] - va[1]) * t + Math.sin(ang) * rad;
+            pos[idx * 3 + 2] = va[2] + (vb[2] - va[2]) * t + (rng() - 0.5) * 0.02;
+          }
+          return pos;
+        }
+      },
+      {
+        name: '14. Atom Model',
+        generate(count) {
+          const pos = new Float32Array(count * 3);
+          const rng = mulberry32(1414);
+          const nucleusCount = Math.floor(count * 0.22);
+          const electronCount = Math.floor(count * 0.08);
+          const ringCount = count - nucleusCount - electronCount;
+
+          // 1. Dense central nucleus cluster (protons + neutrons)
+          for (let i = 0; i < nucleusCount; i++) {
+            const u = rng() * Math.PI * 2;
+            const p = Math.acos(2 * rng() - 1);
+            const r = Math.pow(rng(), 0.45) * 0.58;
+            pos[i * 3] = r * Math.sin(p) * Math.cos(u);
+            pos[i * 3 + 1] = r * Math.cos(p);
+            pos[i * 3 + 2] = r * Math.sin(p) * Math.sin(u);
+          }
+
+          // 4 tilted orbital rings (Rutherford-Bohr atomic model)
+          const orbitConfigs = [
+            { rx: 2.65, rz: 1.05, tiltX: 0.45, tiltZ: 0.52 },
+            { rx: 2.65, rz: 1.05, tiltX: 0.45, tiltZ: -0.52 },
+            { rx: 2.65, rz: 1.05, tiltX: -0.45, tiltZ: 1.57 },
+            { rx: 2.65, rz: 1.05, tiltX: -0.45, tiltZ: 0.0 }
+          ];
+
+          function evalOrbit(cfg, theta, radialJitter = 0) {
+            const x0 = Math.cos(theta) * (cfg.rx + radialJitter);
+            const y0 = 0;
+            const z0 = Math.sin(theta) * (cfg.rz + radialJitter);
+            // Rotate X then Z
+            const y1 = y0 * Math.cos(cfg.tiltX) - z0 * Math.sin(cfg.tiltX);
+            const z1 = y0 * Math.sin(cfg.tiltX) + z0 * Math.cos(cfg.tiltX);
+            const x2 = x0 * Math.cos(cfg.tiltZ) - y1 * Math.sin(cfg.tiltZ);
+            const y2 = x0 * Math.sin(cfg.tiltZ) + y1 * Math.cos(cfg.tiltZ);
+            return [x2, y2, z1];
+          }
+
+          // 2. Orbital tracks
+          for (let i = 0; i < ringCount; i++) {
+            const idx = nucleusCount + i;
+            const cfg = orbitConfigs[i % orbitConfigs.length];
+            const theta = (i / ringCount) * Math.PI * 2 * 4;
+            const jitter = (rng() - 0.5) * 0.045;
+            const [x, y, z] = evalOrbit(cfg, theta, jitter);
+            pos[idx * 3] = x;
+            pos[idx * 3 + 1] = y + (rng() - 0.5) * 0.03;
+            pos[idx * 3 + 2] = z;
+          }
+
+          // 3. 8 bright localized electron packets along the rings
+          for (let i = 0; i < electronCount; i++) {
+            const idx = nucleusCount + ringCount + i;
+            const orbitIdx = i % orbitConfigs.length;
+            const phase = Math.floor(i / orbitConfigs.length) % 2 === 0 ? 0.6 : 3.74;
+            const [cx, cy, cz] = evalOrbit(orbitConfigs[orbitIdx], phase, 0);
+            const u = rng() * Math.PI * 2;
+            const p = Math.acos(2 * rng() - 1);
+            const r = Math.pow(rng(), 0.5) * 0.16;
+            pos[idx * 3] = cx + r * Math.sin(p) * Math.cos(u);
+            pos[idx * 3 + 1] = cy + r * Math.cos(p);
+            pos[idx * 3 + 2] = cz + r * Math.sin(p) * Math.sin(u);
+          }
+
+          return pos;
+        }
+      },
+      {
+        name: '15. Saturn with Ring',
+        generate(count) {
+          const pos = new Float32Array(count * 3);
+          const rng = mulberry32(1515);
+          const planetCount = Math.floor(count * 0.44);
+          const ringCount = count - planetCount;
+          const R = 1.32;
+          const tilt = 0.42; // 24 deg axial tilt
+          const cosT = Math.cos(tilt);
+          const sinT = Math.sin(tilt);
+
+          function applyTilt(x, y, z) {
+            return [
+              x * cosT - y * sinT,
+              x * sinT + y * cosT,
+              z
+            ];
+          }
+
+          // 1. Oblate spheroid planet body with subtle latitude banding
+          const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+          for (let i = 0; i < planetCount; i++) {
+            const yNorm = 1 - (i / (planetCount - 1)) * 2;
+            const rSlice = Math.sqrt(Math.max(0, 1 - yNorm * yNorm));
+            const theta = goldenAngle * i;
+            const x0 = Math.cos(theta) * rSlice * R;
+            const y0 = yNorm * R * 0.88; // Slight oblate flattening
+            const z0 = Math.sin(theta) * rSlice * R;
+            const [tx, ty, tz] = applyTilt(x0, y0, z0);
+            pos[i * 3] = tx;
+            pos[i * 3 + 1] = ty;
+            pos[i * 3 + 2] = tz;
+          }
+
+          // 2. Concentric ring system with authentic Cassini division gap
+          for (let i = 0; i < ringCount; i++) {
+            const idx = planetCount + i;
+            // Inner C/B ring: 1.72..2.38 | Cassini gap: 2.38..2.52 | Outer A ring: 2.52..3.15
+            let rad;
+            if (i % 3 !== 0) {
+              rad = 1.72 + rng() * (2.38 - 1.72);
+            } else {
+              rad = 2.52 + rng() * (3.15 - 2.52);
+            }
+            const theta = halton(i + 1, 2) * Math.PI * 2;
+            const x0 = Math.cos(theta) * rad;
+            const y0 = (rng() - 0.5) * 0.025;
+            const z0 = Math.sin(theta) * rad;
+            const [tx, ty, tz] = applyTilt(x0, y0, z0);
+            pos[idx * 3] = tx;
+            pos[idx * 3 + 1] = ty;
+            pos[idx * 3 + 2] = tz;
+          }
+
+          return pos;
+        }
+      }
+    ];
+
+    // Precompute all 15 shape position buffers once at startup for zero-allocation morphing
+    const SHAPE_BUFFERS = SHAPE_DEFINITIONS.map((def) => def.generate(PARTICLE_COUNT));
+
+    /**
+     * ============================================================================
+     * 3. COLOUR PALETTES (6 DISTINCT ATOMIC SPECTRA)
+     * ============================================================================
+     */
+    const COLOR_PALETTES = [
+      {
+        name: 'Cyan Plasma',
+        uiColor: '#38bdf8',
+        c1: new THREE.Color(0x0284c7),
+        c2: new THREE.Color(0x38bdf8),
+        c3: new THREE.Color(0xe0f2fe),
+        rainbow: false
+      },
+      {
+        name: 'Violet Nebula',
+        uiColor: '#c084fc',
+        c1: new THREE.Color(0x6d28d9),
+        c2: new THREE.Color(0xc084fc),
+        c3: new THREE.Color(0xf5d0fe),
+        rainbow: false
+      },
+      {
+        name: 'Emerald Quantum',
+        uiColor: '#34d399',
+        c1: new THREE.Color(0x059669),
+        c2: new THREE.Color(0x34d399),
+        c3: new THREE.Color(0xd1fae5),
+        rainbow: false
+      },
+      {
+        name: 'Solar Gold',
+        uiColor: '#fbbf24',
+        c1: new THREE.Color(0xd97706),
+        c2: new THREE.Color(0xfbbf24),
+        c3: new THREE.Color(0xfef3c7),
+        rainbow: false
+      },
+      {
+        name: 'Crimson Nova',
+        uiColor: '#fb7185',
+        c1: new THREE.Color(0xe11d48),
+        c2: new THREE.Color(0xfb7185),
+        c3: new THREE.Color(0xffe4e6),
+        rainbow: false
+      },
+      {
+        name: 'Prismatic Rainbow',
+        uiColor: '#f472b6',
+        c1: new THREE.Color(0x38bdf8),
+        c2: new THREE.Color(0xa855f7),
+        c3: new THREE.Color(0xfacc15),
+        rainbow: true
+      }
+    ];
+
+    /**
+     * ============================================================================
+     * 4. THREE.JS SCENE, SHADER MATERIAL & PARTICLE SYSTEM
+     * ============================================================================
+     */
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x03060f);
+    scene.fog = new THREE.FogExp2(0x03060f, 0.032);
+
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0.25, 7.6);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: false,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    container.appendChild(renderer.domElement);
+
+    // Subtle deep-space background starfield (static low-cost backdrop)
+    const starCount = 1400;
+    const starGeo = new THREE.BufferGeometry();
+    const starPos = new Float32Array(starCount * 3);
+    const starRng = mulberry32(9999);
+    for (let i = 0; i < starCount; i++) {
+      const r = 18 + starRng() * 35;
+      const theta = starRng() * Math.PI * 2;
+      const phi = Math.acos(2 * starRng() - 1);
+      starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      starPos[i * 3 + 1] = r * Math.cos(phi);
+      starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    const starMat = new THREE.PointsMaterial({
+      color: 0x64748b,
+      size: 0.07,
+      transparent: true,
+      opacity: 0.55,
+      sizeAttenuation: true
+    });
+    const starField = new THREE.Points(starGeo, starMat);
+    scene.add(starField);
+
+    // Main Atomic Nanoparticles BufferGeometry
+    const geometry = new THREE.BufferGeometry();
+    const currentPositions = new Float32Array(SHAPE_BUFFERS[0]);
+    const colorArray = new Float32Array(PARTICLE_COUNT * 3);
+    const targetColorArray = new Float32Array(PARTICLE_COUNT * 3);
+    const randomPhase = new Float32Array(PARTICLE_COUNT);
+    const explosionDirs = new Float32Array(PARTICLE_COUNT * 3);
+
+    const simRng = mulberry32(2026);
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      randomPhase[i] = simRng() * Math.PI * 2;
+      // Deterministic radial + turbulent explosion unit vectors
+      const u = simRng() * Math.PI * 2;
+      const p = Math.acos(2 * simRng() - 1);
+      const speed = 0.65 + simRng() * 0.95;
+      explosionDirs[i * 3] = Math.sin(p) * Math.cos(u) * speed;
+      explosionDirs[i * 3 + 1] = Math.cos(p) * speed;
+      explosionDirs[i * 3 + 2] = Math.sin(p) * Math.sin(u) * speed;
+    }
+
+    geometry.setAttribute('position', new THREE.BufferAttribute(currentPositions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colorArray, 3));
+    geometry.setAttribute('aPhase', new THREE.BufferAttribute(randomPhase, 1));
+
+    // Crisp glowing atomic nanoparticle shader (sharp core + subtle halo, zero blur)
+    const particleMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uPixelRatio: { value: renderer.getPixelRatio() },
+        uTime: { value: 0.0 },
+        uPointScale: { value: 26.0 }
+      },
+      vertexShader: /* glsl */`
+        attribute vec3 color;
+        attribute float aPhase;
+        varying vec3 vColor;
+        varying float vAlpha;
+        uniform float uPixelRatio;
+        uniform float uTime;
+        uniform float uPointScale;
+
+        void main() {
+          vColor = color;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          float pulse = 0.85 + 0.15 * sin(uTime * 3.0 + aPhase);
+          vAlpha = pulse;
+          gl_PointSize = clamp((uPointScale * uPixelRatio * pulse) / max(1.0, -mvPosition.z), 1.6, 11.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: /* glsl */`
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        void main() {
+          vec2 cxy = 2.0 * gl_PointCoord - 1.0;
+          float r2 = dot(cxy, cxy);
+          if (r2 > 1.0) discard;
+
+          // Sharp bright atomic core + controlled exponential aura
+          float core = exp(-r2 * 7.5);
+          float halo = exp(-r2 * 2.2) * 0.42;
+          float intensity = core + halo;
+
+          vec3 finalCol = mix(vColor, vec3(1.0), core * 0.45);
+          gl_FragColor = vec4(finalCol, intensity * vAlpha * 0.92);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+
+    const particleCloud = new THREE.Points(geometry, particleMaterial);
+    scene.add(particleCloud);
+
+    // Compute target colors based on spatial coordinates and selected palette
+    const tempColor = new THREE.Color();
+    function updateTargetColors(paletteIndex, shapeIndex) {
+      const pal = COLOR_PALETTES[paletteIndex];
+      const refPos = SHAPE_BUFFERS[shapeIndex];
+
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const x = refPos[i * 3];
+        const y = refPos[i * 3 + 1];
+        const z = refPos[i * 3 + 2];
+        const dist = Math.sqrt(x * x + y * y + z * z);
+        const normDist = Math.min(1, dist / 2.9);
+
+        if (pal.rainbow) {
+          const hue = ((Math.atan2(z, x) / (Math.PI * 2) + 0.5) + y * 0.12 + normDist * 0.25) % 1.0;
+          tempColor.setHSL((hue + 1) % 1, 0.88, 0.58);
+        } else {
+          if (normDist < 0.5) {
+            tempColor.copy(pal.c3).lerp(pal.c2, normDist * 2.0);
+          } else {
+            tempColor.copy(pal.c2).lerp(pal.c1, (normDist - 0.5) * 2.0);
+          }
+        }
+
+        targetColorArray[i * 3] = tempColor.r;
+        targetColorArray[i * 3 + 1] = tempColor.g;
+        targetColorArray[i * 3 + 2] = tempColor.b;
+      }
+    }
+
+    // Initialize initial colors immediately
+    updateTargetColors(0, 0);
+    colorArray.set(targetColorArray);
+    geometry.attributes.color.needsUpdate = true;
+
+    /**
+     * ============================================================================
+     * 5. APPLICATION STATE & INTERACTION CONTROLLER
+     * ============================================================================
+     */
+    const state = {
+      currentShapeIndex: 0,
+      currentPaletteIndex: 0,
+      targetScale: 1.0,
+      currentScale: 1.0,
+      explosionEnergy: 0.0,     // 0 = formed, 1 = peak explosion
+      explosionVelocity: 0.0,
+      spinBoost: 0.0,           // Additional angular velocity from Pinch / S
+      rotY: 0.0,
+      rotX: 0.14,
+      // Gesture state machine
+      detectedGesture: 'NEUTRAL',
+      gestureConfidence: 0,
+      candidateGesture: 'NEUTRAL',
+      candidateFrames: 0,
+      lastTriggerTime: 0,
+      discreteActionArmed: true, // Must return to NEUTRAL before triggering discrete gesture again
+      // Manual keyboard/button overrides
+      manualHoldAction: null,
+      // Mouse/touch drag orbit support
+      isDragging: false,
+      prevPointerX: 0,
+      prevPointerY: 0,
+      showSkeleton: true
+    };
+
+    const GESTURE_COOLDOWN_MS = 850; // 700-1000ms debounce window
+    const STABILITY_FRAMES = 5;      // Consecutive frames required before confirming gesture
+
+    // UI Element References
+    const ui = {
+      shape: document.getElementById('status-shape'),
+      palette: document.getElementById('status-palette'),
+      gesture: document.getElementById('status-gesture'),
+      action: document.getElementById('status-action'),
+      camera: document.getElementById('status-camera'),
+      confidence: document.getElementById('status-confidence'),
+      fps: document.getElementById('fps-badge'),
+      camDot: document.getElementById('cam-dot'),
+      overlayMsg: document.getElementById('camera-overlay-msg'),
+      overlayTitle: document.getElementById('camera-overlay-title'),
+      overlaySub: document.getElementById('camera-overlay-sub'),
+      overlayEnableBtn: document.getElementById('overlay-enable-cam-btn'),
+      rows: {
+        PEACE: document.getElementById('g-row-peace'),
+        OPEN_PALM: document.getElementById('g-row-open'),
+        CLOSED_FIST: document.getElementById('g-row-fist'),
+        PINCH: document.getElementById('g-row-pinch'),
+        ROCK: document.getElementById('g-row-rock'),
+        THUMBS_UP: document.getElementById('g-row-thumbs')
+      }
+    };
+
+    function highlightGestureRow(gestureKey) {
+      Object.entries(ui.rows).forEach(([key, el]) => {
+        if (!el) return;
+        if (key === gestureKey) {
+          el.classList.add('active-gesture');
+        } else {
+          el.classList.remove('active-gesture');
+        }
+      });
+    }
+
+    function triggerNextShape() {
+      state.currentShapeIndex = (state.currentShapeIndex + 1) % SHAPE_DEFINITIONS.length;
+      updateTargetColors(state.currentPaletteIndex, state.currentShapeIndex);
+      ui.shape.textContent = SHAPE_DEFINITIONS[state.currentShapeIndex].name;
+    }
+
+    function triggerCyclePalette() {
+      state.currentPaletteIndex = (state.currentPaletteIndex + 1) % COLOR_PALETTES.length;
+      const pal = COLOR_PALETTES[state.currentPaletteIndex];
+      updateTargetColors(state.currentPaletteIndex, state.currentShapeIndex);
+      ui.palette.textContent = pal.name;
+      ui.palette.style.color = pal.uiColor;
+    }
+
+    function triggerExplosion() {
+      state.explosionEnergy = 1.0;
+      state.explosionVelocity = 2.6;
+    }
+
+    function resetAllStates() {
+      state.targetScale = 1.0;
+      state.spinBoost = 0.0;
+      state.explosionEnergy = 0.0;
+      state.explosionVelocity = 0.0;
+      state.manualHoldAction = null;
+      state.rotX = 0.14;
+      updateHoldButtonsUI();
+    }
+
+    /**
+     * ============================================================================
+     * 6. HAND LANDMARK GEOMETRIC CLASSIFIER (6 DISTINCT GESTURES)
+     * ============================================================================
+     * MediaPipe Hand Landmark Indices:
+     * 0: Wrist
+     * 1-4: Thumb (CMC, MCP, IP, TIP)
+     * 5-8: Index (MCP, PIP, DIP, TIP)
+     * 9-12: Middle (MCP, PIP, DIP, TIP)
+     * 13-16: Ring (MCP, PIP, DIP, TIP)
+     * 17-20: Pinky (MCP, PIP, DIP, TIP)
+     */
+    function dist3D(a, b) {
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      const dz = (a.z || 0) - (b.z || 0);
+      return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    function dist2D(a, b) {
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    function classifyHandGesture(landmarks, handednessScore = 0.9) {
+      if (!landmarks || landmarks.length < 21) {
+        return { gesture: 'NEUTRAL', confidence: 0 };
+      }
+
+      const wrist = landmarks[0];
+      const palmScale = Math.max(0.05, dist2D(wrist, landmarks[9])); // Wrist to Middle MCP normalizer
+
+      // Check finger extension by comparing Tip-to-Wrist vs PIP-to-Wrist distance
+      const isFingerExtended = (tipIdx, pipIdx, mcpIdx) => {
+        const dTip = dist2D(landmarks[tipIdx], wrist);
+        const dPip = dist2D(landmarks[pipIdx], wrist);
+        const dMcp = dist2D(landmarks[mcpIdx], wrist);
+        return dTip > dPip * 1.12 && dTip > dMcp * 1.25;
+      };
+
+      const isFingerFolded = (tipIdx, pipIdx) => {
+        const dTip = dist2D(landmarks[tipIdx], wrist);
+        const dPip = dist2D(landmarks[pipIdx], wrist);
+        return dTip < dPip * 1.06;
+      };
+
+      const indexExt = isFingerExtended(8, 6, 5);
+      const middleExt = isFingerExtended(12, 10, 9);
+      const ringExt = isFingerExtended(16, 14, 13);
+      const pinkyExt = isFingerExtended(20, 18, 17);
+
+      const indexFold = isFingerFolded(8, 6);
+      const middleFold = isFingerFolded(12, 10);
+      const ringFold = isFingerFolded(16, 14);
+      const pinkyFold = isFingerFolded(20, 18);
+
+      // Thumb metrics
+      const thumbTip = landmarks[4];
+      const thumbIp = landmarks[3];
+      const thumbMcp = landmarks[2];
+      const indexTip = landmarks[8];
+      const indexMcp = landmarks[5];
+      const pinkyMcp = landmarks[17];
+
+      const pinchDist = dist2D(thumbTip, indexTip) / palmScale;
+      const thumbOutDist = dist2D(thumbTip, pinkyMcp) / palmScale;
+      const thumbExtended = thumbOutDist > 0.95 && dist2D(thumbTip, thumbMcp) > dist2D(thumbIp, thumbMcp) * 1.05;
+
+      // 1. PINCH: Thumb tip and index tip very close together
+      if (pinchDist < 0.34) {
+        const pinchQuality = Math.max(0, Math.min(1, (0.38 - pinchDist) / 0.25));
+        const conf = Math.round((0.65 + 0.35 * pinchQuality) * handednessScore * 100);
+        return { gesture: 'PINCH', confidence: Math.min(99, conf) };
+      }
+
+      // 2. OPEN PALM: All 5 fingers clearly extended
+      if (indexExt && middleExt && ringExt && pinkyExt && thumbExtended) {
+        const conf = Math.round(0.94 * handednessScore * 100);
+        return { gesture: 'OPEN_PALM', confidence: Math.min(99, conf) };
+      }
+
+      // 3. PEACE SIGN: Index and middle extended; ring and pinky folded
+      if (indexExt && middleExt && ringFold && pinkyFold) {
+        const spread = dist2D(landmarks[8], landmarks[12]) / palmScale;
+        const conf = Math.round((spread > 0.22 ? 0.93 : 0.82) * handednessScore * 100);
+        return { gesture: 'PEACE', confidence: Math.min(99, conf) };
+      }
+
+      // 4. ROCK SIGN: Index and pinky extended; middle and ring folded
+      if (indexExt && pinkyExt && middleFold && ringFold) {
+        const conf = Math.round(0.92 * handednessScore * 100);
+        return { gesture: 'ROCK', confidence: Math.min(99, conf) };
+      }
+
+      // 5. THUMBS UP: Thumb pointing upward (smaller Y in screen space), all 4 fingers folded
+      const thumbPointingUp = (thumbMcp.y - thumbTip.y) > palmScale * 0.42 && thumbTip.y < indexMcp.y;
+      if (thumbPointingUp && indexFold && middleFold && ringFold && pinkyFold) {
+        const conf = Math.round(0.91 * handednessScore * 100);
+        return { gesture: 'THUMBS_UP', confidence: Math.min(99, conf) };
+      }
+
+      // 6. CLOSED FIST: All 4 fingers folded and thumb tucked in (not pointing up)
+      if (indexFold && middleFold && ringFold && pinkyFold && !thumbPointingUp && thumbOutDist < 1.05) {
+        const conf = Math.round(0.90 * handednessScore * 100);
+        return { gesture: 'CLOSED_FIST', confidence: Math.min(99, conf) };
+      }
+
+      return { gesture: 'NEUTRAL', confidence: Math.round(handednessScore * 60) };
+    }
+
+    function processGestureStateMachine(rawGesture, confidence) {
+      const now = performance.now();
+
+      // Require consecutive frames of the same gesture for stability
+      if (rawGesture === state.candidateGesture) {
+        state.candidateFrames++;
+      } else {
+        state.candidateGesture = rawGesture;
+        state.candidateFrames = 1;
+      }
+
+      if (state.candidateFrames >= STABILITY_FRAMES) {
+        state.detectedGesture = rawGesture;
+        state.gestureConfidence = confidence;
+      }
+
+      const active = state.detectedGesture;
+      highlightGestureRow(active);
+
+      // Re-arm discrete one-shot triggers once the hand returns to NEUTRAL
+      if (active === 'NEUTRAL') {
+        state.discreteActionArmed = true;
+      }
+
+      // Handle discrete one-shot gestures with cooldown + neutral-reset lock
+      const canTriggerDiscrete =
+        state.discreteActionArmed &&
+        now - state.lastTriggerTime >= GESTURE_COOLDOWN_MS;
+
+      if (active === 'PEACE' && canTriggerDiscrete) {
+        triggerNextShape();
+        state.lastTriggerTime = now;
+        state.discreteActionArmed = false;
+      } else if (active === 'ROCK' && canTriggerDiscrete) {
+        triggerExplosion();
+        state.lastTriggerTime = now;
+        state.discreteActionArmed = false;
+      } else if (active === 'THUMBS_UP' && canTriggerDiscrete) {
+        triggerCyclePalette();
+        state.lastTriggerTime = now;
+        state.discreteActionArmed = false;
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 7. MEDIAPIPE TASKS VISION HANDLANDMARKER & WEBCAM PIPELINE
+     * ============================================================================
+     */
+    const videoEl = document.getElementById('webcam-video');
+    const landmarkCanvas = document.getElementById('landmark-canvas');
+    const landmarkCtx = landmarkCanvas.getContext('2d');
+
+    let handLandmarker = null;
+    let webcamStream = null;
+    let cameraReady = false;
+    let lastVideoTime = -1;
+
+    const HAND_CONNECTIONS = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],
+      [0,17]
+    ];
+
+    function drawHandSkeleton(landmarks) {
+      const w = landmarkCanvas.width;
+      const h = landmarkCanvas.height;
+      landmarkCtx.clearRect(0, 0, w, h);
+
+      if (!state.showSkeleton || !landmarks || landmarks.length === 0) return;
+
+      landmarkCtx.lineWidth = 2;
+      landmarkCtx.strokeStyle = '#38bdf8';
+      for (const [a, b] of HAND_CONNECTIONS) {
+        const pa = landmarks[a];
+        const pb = landmarks[b];
+        landmarkCtx.beginPath();
+        landmarkCtx.moveTo(pa.x * w, pa.y * h);
+        landmarkCtx.lineTo(pb.x * w, pb.y * h);
+        landmarkCtx.stroke();
+      }
+
+      for (let i = 0; i < landmarks.length; i++) {
+        const p = landmarks[i];
+        const isTip = i === 4 || i === 8 || i === 12 || i === 16 || i === 20;
+        landmarkCtx.beginPath();
+        landmarkCtx.arc(p.x * w, p.y * h, isTip ? 3.5 : 2.2, 0, Math.PI * 2);
+        landmarkCtx.fillStyle = isTip ? '#facc15' : '#e0f2fe';
+        landmarkCtx.fill();
+      }
+    }
+
+    async function initHandLandmarkerModel() {
+      try {
+        ui.camera.textContent = 'Loading AI Model...';
+        ui.camera.className = 'text-[11px] font-medium text-amber-300';
+
+        const vision = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+
+        handLandmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath:
+              'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+            delegate: 'GPU'
+          },
+          runningMode: 'VIDEO',
+          numHands: 1,
+          minHandDetectionConfidence: 0.6,
+          minHandPresenceConfidence: 0.6,
+          minTrackingConfidence: 0.6
+        });
+
+        return true;
+      } catch (err) {
+        console.warn('MediaPipe HandLandmarker initialization failed:', err);
+        ui.camera.textContent = 'AI Load Error (Use Fallback)';
+        ui.camera.className = 'text-[11px] font-medium text-rose-400';
+        ui.overlayTitle.textContent = 'AI Model Unavailable';
+        ui.overlaySub.textContent = 'Use buttons or keyboard shortcuts (N, E, C, S, X, K).';
+        ui.camDot.className = 'inline-block w-2 h-2 rounded-full bg-rose-500';
+        return false;
+      }
+    }
+
+    async function startWebcamAndTracking() {
+      ui.overlayMsg.classList.remove('hidden');
+      ui.overlayEnableBtn.classList.add('hidden');
+      ui.overlayTitle.textContent = 'Requesting Webcam...';
+      ui.overlaySub.textContent = 'All tracking runs locally in your browser.';
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        ui.camera.textContent = 'Camera Unavailable';
+        ui.camera.className = 'text-[11px] font-medium text-rose-400';
+        ui.overlayTitle.textContent = 'Camera Not Supported';
+        ui.overlaySub.textContent = 'No webcam API found. Use fallback controls.';
+        ui.camDot.className = 'inline-block w-2 h-2 rounded-full bg-rose-500';
+        return;
+      }
+
+      if (!handLandmarker) {
+        const modelOk = await initHandLandmarkerModel();
+        if (!modelOk) return;
+      }
+
+      try {
+        if (webcamStream) {
+          webcamStream.getTracks().forEach((t) => t.stop());
+        }
+
+        webcamStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+            facingMode: 'user'
+          },
+          audio: false
+        });
+
+        videoEl.srcObject = webcamStream;
+        await videoEl.play();
+
+        landmarkCanvas.width = videoEl.videoWidth || 640;
+        landmarkCanvas.height = videoEl.videoHeight || 480;
+
+        videoEl.classList.remove('hidden');
+        ui.overlayMsg.classList.add('hidden');
+        cameraReady = true;
+
+        ui.camera.textContent = 'Active (Local AI)';
+        ui.camera.className = 'text-[11px] font-medium text-emerald-400';
+        ui.camDot.className = 'inline-block w-2 h-2 rounded-full bg-emerald-400';
+      } catch (err) {
+        cameraReady = false;
+        videoEl.classList.add('hidden');
+        ui.overlayMsg.classList.remove('hidden');
+        ui.overlayEnableBtn.classList.remove('hidden');
+
+        const denied = err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
+        ui.camera.textContent = denied ? 'Permission Denied' : 'Camera Unavailable';
+        ui.camera.className = 'text-[11px] font-medium text-rose-400';
+        ui.overlayTitle.textContent = denied ? 'Camera Permission Denied' : 'Camera Unavailable';
+        ui.overlaySub.textContent = 'Click Enable Camera or use keyboard/buttons.';
+        ui.camDot.className = 'inline-block w-2 h-2 rounded-full bg-rose-500';
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 8. FALLBACK KEYBOARD, BUTTON & POINTER ORBIT CONTROLS
+     * ============================================================================
+     */
+    const btnExpand = document.getElementById('btn-expand');
+    const btnContract = document.getElementById('btn-contract');
+    const btnSpin = document.getElementById('btn-spin');
+
+    function updateHoldButtonsUI() {
+      btnExpand.classList.toggle('active', state.manualHoldAction === 'OPEN_PALM');
+      btnContract.classList.toggle('active', state.manualHoldAction === 'CLOSED_FIST');
+      btnSpin.classList.toggle('active', state.manualHoldAction === 'PINCH');
+    }
+
+    // One-shot buttons
+    document.getElementById('btn-next').addEventListener('click', triggerNextShape);
+    document.getElementById('btn-explode').addEventListener('click', triggerExplosion);
+    document.getElementById('btn-color').addEventListener('click', triggerCyclePalette);
+    document.getElementById('btn-reset').addEventListener('click', resetAllStates);
+    document.getElementById('btn-camera-retry').addEventListener('click', startWebcamAndTracking);
+    document.getElementById('overlay-enable-cam-btn').addEventListener('click', startWebcamAndTracking);
+
+    // Toggleable / Holdable buttons (supports both press-and-hold and click-toggle for touch ease)
+    function bindHoldOrToggleButton(btn, actionName) {
+      let downTime = 0;
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        downTime = performance.now();
+        state.manualHoldAction = actionName;
+        updateHoldButtonsUI();
+      });
+      const release = () => {
+        const heldDuration = performance.now() - downTime;
+        // If tapped quickly (< 250ms), toggle state so mobile/mouse users can demo easily;
+        // if held down, release immediately on pointerup.
+        if (heldDuration >= 250 && state.manualHoldAction === actionName) {
+          state.manualHoldAction = null;
+          updateHoldButtonsUI();
+        }
+      };
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointerleave', () => {
+        if (performance.now() - downTime >= 250 && state.manualHoldAction === actionName) {
+          state.manualHoldAction = null;
+          updateHoldButtonsUI();
+        }
+      });
+    }
+
+    bindHoldOrToggleButton(btnExpand, 'OPEN_PALM');
+    bindHoldOrToggleButton(btnContract, 'CLOSED_FIST');
+    bindHoldOrToggleButton(btnSpin, 'PINCH');
+
+    // Toggle skeleton overlay
+    const toggleSkeletonBtn = document.getElementById('toggle-skeleton-btn');
+    toggleSkeletonBtn.addEventListener('click', () => {
+      state.showSkeleton = !state.showSkeleton;
+      toggleSkeletonBtn.textContent = `Skeleton: ${state.showSkeleton ? 'ON' : 'OFF'}`;
+      if (!state.showSkeleton) {
+        landmarkCtx.clearRect(0, 0, landmarkCanvas.width, landmarkCanvas.height);
+      }
+    });
+
+    // Mobile guide collapse toggle
+    const toggleGuideBtn = document.getElementById('toggle-guide-btn');
+    const guideBody = document.getElementById('guide-body');
+    toggleGuideBtn.addEventListener('click', () => {
+      const hidden = guideBody.classList.toggle('hidden');
+      toggleGuideBtn.textContent = hidden ? 'Show' : 'Hide';
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      const key = e.key.toLowerCase();
+
+      if (e.key === 'ArrowRight' || key === 'n') {
+        triggerNextShape();
+      } else if (key === 'e') {
+        state.manualHoldAction = 'OPEN_PALM';
+        updateHoldButtonsUI();
+      } else if (key === 'c') {
+        state.manualHoldAction = 'CLOSED_FIST';
+        updateHoldButtonsUI();
+      } else if (key === 's') {
+        state.manualHoldAction = 'PINCH';
+        updateHoldButtonsUI();
+      } else if (key === 'x') {
+        triggerExplosion();
+      } else if (key === 'k') {
+        triggerCyclePalette();
+      } else if (key === 'r') {
+        resetAllStates();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const key = e.key.toLowerCase();
+      if (
+        (key === 'e' && state.manualHoldAction === 'OPEN_PALM') ||
+        (key === 'c' && state.manualHoldAction === 'CLOSED_FIST') ||
+        (key === 's' && state.manualHoldAction === 'PINCH')
+      ) {
+        state.manualHoldAction = null;
+        updateHoldButtonsUI();
+      }
+    });
+
+    // Interactive pointer drag on the 3D canvas to inspect shapes from any angle
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      state.isDragging = true;
+      state.prevPointerX = e.clientX;
+      state.prevPointerY = e.clientY;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!state.isDragging) return;
+      const dx = e.clientX - state.prevPointerX;
+      const dy = e.clientY - state.prevPointerY;
+      state.prevPointerX = e.clientX;
+      state.prevPointerY = e.clientY;
+      state.rotY += dx * 0.007;
+      state.rotX = Math.max(-1.35, Math.min(1.35, state.rotX + dy * 0.007));
+    });
+
+    window.addEventListener('pointerup', () => {
+      state.isDragging = false;
+    });
+
+    // Responsive Window Resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      particleMaterial.uniforms.uPixelRatio.value = renderer.getPixelRatio();
+    });
+
+    /**
+     * ============================================================================
+     * 9. MAIN ANIMATION & REAL-TIME INFERENCE LOOP
+     * ============================================================================
+     */
+    const GESTURE_LABELS = {
+      NEUTRAL: 'Neutral / Idle',
+      PEACE: 'Peace Sign ✌️',
+      OPEN_PALM: 'Open Palm 🖐️',
+      CLOSED_FIST: 'Closed Fist ✊',
+      PINCH: 'Pinch 🤏',
+      ROCK: 'Rock Sign 🤘',
+      THUMBS_UP: 'Thumbs Up 👍'
+    };
+
+    let prevTime = performance.now();
+    let frameCounter = 0;
+    let fpsLastUpdate = prevTime;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(0.05, (now - prevTime) / 1000);
+      prevTime = now;
+
+      // Update FPS Counter every 500ms
+      frameCounter++;
+      if (now - fpsLastUpdate >= 500) {
+        const fps = Math.round((frameCounter * 1000) / (now - fpsLastUpdate));
+        ui.fps.textContent = `${fps} FPS`;
+        ui.fps.className = `mono text-[11px] font-medium px-2 py-0.5 rounded bg-slate-900 border border-slate-700 ${
+          fps >= 45 ? 'text-emerald-400' : fps >= 28 ? 'text-amber-400' : 'text-rose-400'
+        }`;
+        frameCounter = 0;
+        fpsLastUpdate = now;
+      }
+
+      // 1. Run MediaPipe HandLandmarker inference on new video frames
+      if (cameraReady && handLandmarker && videoEl.readyState >= 2) {
+        if (videoEl.currentTime !== lastVideoTime) {
+          lastVideoTime = videoEl.currentTime;
+          const results = handLandmarker.detectForVideo(videoEl, now);
+          if (results.landmarks && results.landmarks.length > 0) {
+            const landmarks = results.landmarks[0];
+            const score =
+              results.handednesses && results.handednesses[0] && results.handednesses[0][0]
+                ? results.handednesses[0][0].score
+                : 0.9;
+            drawHandSkeleton(landmarks);
+            const { gesture, confidence } = classifyHandGesture(landmarks, score);
+            processGestureStateMachine(gesture, confidence);
+          } else {
+            landmarkCtx.clearRect(0, 0, landmarkCanvas.width, landmarkCanvas.height);
+            processGestureStateMachine('NEUTRAL', 0);
+          }
+        }
+      }
+
+      // 2. Resolve effective continuous control mode (Gesture or Fallback Control)
+      const effectiveMode =
+        state.manualHoldAction !== null ? state.manualHoldAction : state.detectedGesture;
+
+      let actionLabel = 'Idle Orbit';
+      if (effectiveMode === 'OPEN_PALM') {
+        state.targetScale = 1.5;
+        actionLabel = 'Expanding (1.5x)';
+      } else if (effectiveMode === 'CLOSED_FIST') {
+        state.targetScale = 0.65;
+        actionLabel = 'Contracting (0.65x)';
+      } else {
+        state.targetScale = 1.0;
+      }
+
+      if (effectiveMode === 'PINCH') {
+        state.spinBoost += (3.8 - state.spinBoost) * Math.min(1, dt * 6.0);
+        actionLabel = 'Rapid Vortex Spin';
+      } else {
+        state.spinBoost += (0.0 - state.spinBoost) * Math.min(1, dt * 4.5);
+      }
+
+      if (state.explosionEnergy > 0.02) {
+        actionLabel = 'Explosion & Reform';
+      } else if (effectiveMode === 'PEACE') {
+        actionLabel = 'Morphing Shape';
+      } else if (effectiveMode === 'THUMBS_UP') {
+        actionLabel = 'Spectrum Shift';
+      }
+
+      // Update Bottom-Left Telemetry UI
+      const displayGesture =
+        state.manualHoldAction !== null
+          ? `${GESTURE_LABELS[state.manualHoldAction]} (Key/Btn)`
+          : GESTURE_LABELS[state.detectedGesture] || 'Neutral / Idle';
+      ui.gesture.textContent = displayGesture;
+      ui.action.textContent = actionLabel;
+      ui.confidence.textContent =
+        state.manualHoldAction !== null ? '100%' : `${state.gestureConfidence}%`;
+
+      // 3. Smoothly interpolate scale, explosion physics, and particle positions
+      state.currentScale += (state.targetScale - state.currentScale) * Math.min(1, dt * 6.5);
+
+      if (state.explosionEnergy > 0 || state.explosionVelocity !== 0) {
+        state.explosionEnergy += state.explosionVelocity * dt;
+        // Decelerate outward blast then pull particles smoothly back into structure
+        state.explosionVelocity -= 5.8 * dt;
+        if (state.explosionEnergy <= 0) {
+          state.explosionEnergy = 0;
+          state.explosionVelocity = 0;
+        }
+      }
+
+      const posAttr = geometry.attributes.position;
+      const colAttr = geometry.attributes.color;
+      const posArr = posAttr.array;
+      const colArr = colAttr.array;
+      const targetPos = SHAPE_BUFFERS[state.currentShapeIndex];
+
+      const morphSpeed = Math.min(1, dt * 5.2);
+      const colorSpeed = Math.min(1, dt * 4.5);
+      const timeSec = now * 0.001;
+      const blastAmp = state.explosionEnergy * 3.1;
+
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const i3 = i * 3;
+        const phase = randomPhase[i];
+
+        // Subtle atomic quantum vibration + floating motion
+        const microFloatX = Math.sin(timeSec * 1.4 + phase) * 0.014;
+        const microFloatY = Math.cos(timeSec * 1.2 + phase * 1.3) * 0.014;
+        const microFloatZ = Math.sin(timeSec * 1.3 + phase * 0.7) * 0.014;
+
+        // Explosion displacement vector
+        const ex = explosionDirs[i3] * blastAmp;
+        const ey = explosionDirs[i3 + 1] * blastAmp;
+        const ez = explosionDirs[i3 + 2] * blastAmp;
+
+        const tx = targetPos[i3] * state.currentScale + ex + microFloatX;
+        const ty = targetPos[i3 + 1] * state.currentScale + ey + microFloatY;
+        const tz = targetPos[i3 + 2] * state.currentScale + ez + microFloatZ;
+
+        posArr[i3] += (tx - posArr[i3]) * morphSpeed;
+        posArr[i3 + 1] += (ty - posArr[i3 + 1]) * morphSpeed;
+        posArr[i3 + 2] += (tz - posArr[i3 + 2]) * morphSpeed;
+
+        // Smooth color interpolation
+        colArr[i3] += (targetColorArray[i3] - colArr[i3]) * colorSpeed;
+        colArr[i3 + 1] += (targetColorArray[i3 + 1] - colArr[i3 + 1]) * colorSpeed;
+        colArr[i3 + 2] += (targetColorArray[i3 + 2] - colArr[i3 + 2]) * colorSpeed;
+      }
+
+      posAttr.needsUpdate = true;
+      colAttr.needsUpdate = true;
+
+      // 4. Rotation & gentle floating motion
+      if (!state.isDragging) {
+        const baseRotSpeed = 0.28;
+        state.rotY += (baseRotSpeed + state.spinBoost) * dt;
+      }
+      particleCloud.rotation.y = state.rotY;
+      particleCloud.rotation.x = state.rotX + Math.sin(timeSec * 0.6) * 0.04;
+      particleCloud.position.y = Math.sin(timeSec * 0.9) * 0.08;
+
+      starField.rotation.y = state.rotY * 0.05;
+      particleMaterial.uniforms.uTime.value = timeSec;
+
+      renderer.render(scene, camera);
+    }
+
+    // Boot sequence after window load
+    window.addEventListener('load', () => {
+      requestAnimationFrame(animate);
+      startWebcamAndTracking();
+    });
+  </script>
+</body>
+</html>
